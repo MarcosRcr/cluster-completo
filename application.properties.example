@@ -1,0 +1,13 @@
+server.port=8091
+
+spring.datasource.url=jdbc:mariadb://localhost:3306/cluster_metrics?useSSL=false&allowPublicKeyRetrieval=true
+spring.datasource.username=cluster_user
+spring.datasource.password=TU_CONTRASEÑA_AQUÍ
+spring.datasource.driver-class-name=org.mariadb.jdbc.Driver
+
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=false
+
+mqtt.broker.url=tcp://IP_DEL_BROKER:1883
+mqtt.client.id=fedora-springboot-collector
+mqtt.topic=cluster/nodes/orangepi/metrics

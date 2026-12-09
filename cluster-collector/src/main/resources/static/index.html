@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cluster Dashboard — Orange Pi 5 Pro</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <script src="/js/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --card: #ffffff;
+      --card-subtle: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --border-hover: #cbd5e1;
+      --shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+      --radius: 20px;
+
+      --temp: #f43f5e;
+      --temp-fill: #f43f5e18;
+      --cpu: #10b981;
+      --cpu-fill: #10b98118;
+      --ram: #8b5cf6;
+      --ram-fill: #8b5cf618;
+      --power: #f59e0b;
+      --power-fill: #f59e0b18;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-family: "Inter", system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---------- Header ---------- */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-title h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+
+    .header-subtitle {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #ffffff;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      box-shadow: 0 0 0 2px rgba(203, 213, 225, 0.35);
+    }
+
+    /* ---------- KPI Cards (Bento top) ---------- */
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .card {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: var(--shadow);
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-hover);
+      box-shadow: 0 8px 28px -4px rgba(15, 23, 42, 0.08);
+    }
+
+    .kpi-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .kpi-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .kpi-icon svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .kpi-info .card-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .card-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .card-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    /* Numeric stability: tabular figures so values don't jump on update */
+    #val-temp, #val-cpu, #val-ram, #val-power {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------- Charts Grid (Bento bottom 2x2) ---------- */
+    .grid-charts {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .chart-box {
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      min-height: 320px;
+    }
+
+    .chart-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    canvas {
+      width: 100% !important;
+      height: auto !important;
+      max-height: 260px;
+      display: block;
+    }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 768px) {
+      body { padding: 16px; }
+      header { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .grid-cards { grid-template-columns: 1fr; }
+      .grid-charts { grid-template-columns: 1fr; }
+      .card-value { font-size: 1.4rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Monitoreo de orange Pi 5 Pro</h1>
+    </div>
+    <span class="badge" id="status-badge"><span class="dot"></span>Conectando...</span>
+  </header>
+
+  <section class="grid-cards">
+    <div class="card">
+      <div class="kpi-row">
+        <div class="kpi-icon" style="color: var(--temp); background: var(--temp-fill); border: 1px solid var(--temp);">
+          <svg viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+        </div>
+        <div class="kpi-info">
+          <div class="card-label">Temperatura (SoC)</div>
+          <div class="card-value" id="val-temp" style="color: var(--temp);">-- °C</div>
+          <div class="card-sub" id="val-time">Última lectura: --</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi-row">
+        <div class="kpi-icon" style="color: var(--cpu); background: var(--cpu-fill); border: 1px solid var(--cpu);">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        <div class="kpi-info">
+          <div class="card-label">Uso de CPU</div>
+          <div class="card-value" id="val-cpu" style="color: var(--cpu);">-- %</div>
+          <div class="card-sub">Nodo: orangepi-5-pro</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi-row">
+        <div class="kpi-icon" style="color: var(--ram); background: var(--ram-fill); border: 1px solid var(--ram);">
+          <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7"/><path d="M10 10h5v7h-5z"/><rect x="2" y="14" width="7" height="7"/><rect x="15" y="14" width="7" height="7"/></svg>
+        </div>
+        <div class="kpi-info">
+          <div class="card-label">Memoria RAM</div>
+          <div class="card-value" id="val-ram" style="color: var(--ram);">-- MB</div>
+          <div class="card-sub" id="val-ram-total">Total: -- MB</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kpi-row">
+        <div class="kpi-icon" style="color: var(--power); background: var(--power-fill); border: 1px solid var(--power);">
+          <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        </div>
+        <div class="kpi-info">
+          <div class="card-label">Consumo Energético</div>
+          <div class="card-value" id="val-power" style="color: var(--power);">-- W</div>
+          <div class="card-sub">Estimación por frecuencia y carga</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid-charts">
+    <div class="chart-box">
+      <div class="chart-title">Temperatura (°C)</div>
+      <canvas id="chartTemp"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">Uso de CPU (%)</div>
+      <canvas id="chartCpu"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">RAM Usada (MB)</div>
+      <canvas id="chartRam"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">Consumo Energético (W)</div>
+      <canvas id="chartPower"></canvas>
+    </div>
+  </section>
+
+  <script>
+    function createChart(canvasId, label, color, unit, yMode) {
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      const zeroBased = yMode === 'zero';
+
+      return new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: label,
+            data: [],
+            borderColor: color,
+            backgroundColor: color + '22',
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            pointHitRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          animation: false,
+          interaction: {
+            mode: 'nearest',
+            intersect: false,
+            axis: 'x'
+          },
+          scales: {
+            x: {
+              ticks: { color: '#64748b', maxTicksLimit: 6 },
+              grid: { color: '#f1f5f9', drawBorder: false, display: false }
+            },
+            y: {
+              ticks: { color: '#64748b' },
+              grid: { color: '#f1f5f9', drawBorder: false },
+              beginAtZero: zeroBased,
+              ...(yMode === 'suggested' ? { suggestedMin: 0 } : {})
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(15, 23, 42, 0.85)',
+              titleColor: '#ffffff',
+              bodyColor: '#ffffff',
+              padding: 10,
+              cornerRadius: 8,
+              displayColors: false,
+              callbacks: {
+                label: ctx => `${ctx.parsed.y.toFixed(2)} ${unit}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    const chartTemp = createChart('chartTemp', 'Temperatura (°C)', '#f43f5e', '°C', 'suggested');
+    const chartCpu = createChart('chartCpu', 'CPU (%)', '#10b981', '%', 'zero');
+    const chartRam = createChart('chartRam', 'RAM Usada (MB)', '#8b5cf6', ' MB', 'suggested');
+    const chartPower = createChart('chartPower', 'Potencia (W)', '#f59e0b', ' W', 'zero');
+
+    function updateChart(chart, labels, values) {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = values;
+      chart.update();
+    }
+
+    async function refreshDashboard() {
+      try {
+        const res = await fetch('/api/metrics/summary');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const latest = data.latest;
+        const history = data.history || [];
+
+        if (latest) {
+          document.getElementById('val-temp').textContent = `${latest.temperatureCelsius.toFixed(2)} °C`;
+          document.getElementById('val-cpu').textContent = `${latest.cpuUsagePercent.toFixed(2)} %`;
+          document.getElementById('val-ram').textContent = `${latest.ramUsedMb} MB`;
+          document.getElementById('val-ram-total').textContent = `Total: ${latest.ramTotalMb} MB`;
+          document.getElementById('val-power').textContent = `${latest.powerWatts.toFixed(2)} W`;
+          document.getElementById('val-time').textContent = `Última lectura: ${new Date(latest.timestamp).toLocaleTimeString()}`;
+          document.getElementById('status-badge').textContent = `Activo · ${latest.nodeId}`;
+        }
+
+        const labels = history.map(m => new Date(m.timestamp).toLocaleTimeString());
+        updateChart(chartTemp, labels, history.map(m => m.temperatureCelsius));
+        updateChart(chartCpu, labels, history.map(m => m.cpuUsagePercent));
+        updateChart(chartRam, labels, history.map(m => m.ramUsedMb));
+        updateChart(chartPower, labels, history.map(m => m.powerWatts));
+      } catch (err) {
+        document.getElementById('status-badge').textContent = 'Sin datos / Reintentando...';
+      }
+    }
+
+    /* ResizeObserver: redispara redibujado sin acumular listeners */
+    const chartInstances = new Map([
+      ['chartTemp', chartTemp],
+      ['chartCpu', chartCpu],
+      ['chartRam', chartRam],
+      ['chartPower', chartPower]
+    ]);
+
+    const resizeObserver = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const canvas = entry.target.querySelector('canvas');
+        if (!canvas) continue;
+        const chart = chartInstances.get(canvas.id);
+        if (chart) chart.resize();
+      }
+    });
+
+    document.querySelectorAll('.chart-box').forEach(box => resizeObserver.observe(box));
+
+    refreshDashboard();
+    setInterval(refreshDashboard, 2000);
+  </script>
+</body>
+</html>
